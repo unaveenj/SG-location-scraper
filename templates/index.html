@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bored Go Where SG — Scraper</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; }
+body { font-family: system-ui, -apple-system, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; color: #111; background: #fafafa; }
+h1 { font-size: 1.4rem; font-weight: 700; margin-bottom: 1.5rem; }
+.card { background: #fff; border: 1px solid #e2e2e2; border-radius: 10px; padding: 1.1rem 1.3rem; margin-bottom: 1rem; }
+.card h2 { font-size: .95rem; font-weight: 600; margin: 0 0 .9rem; color: #111; }
+.group-label { font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: #888; margin: .7rem 0 .35rem; font-weight: 600; }
+.checks { display: flex; flex-wrap: wrap; gap: .3rem .9rem; }
+.checks label { font-size: .9rem; cursor: pointer; user-select: none; }
+.checks label:hover { color: #0f62fe; }
+.row { display: flex; gap: 1.2rem; align-items: center; flex-wrap: wrap; }
+input[type=range] { width: 100px; }
+input[type=number] { width: 65px; padding: .25rem .4rem; border: 1px solid #ccc; border-radius: 4px; }
+textarea { width: 100%; font-size: .88rem; padding: .4rem .5rem; border: 1px solid #ccc; border-radius: 4px; resize: vertical; }
+.btn { padding: .42rem 1.1rem; border-radius: 6px; border: none; cursor: pointer; font-size: .88rem; font-weight: 500; transition: opacity .15s; }
+.btn:disabled { opacity: .4; cursor: default; }
+.btn-primary { background: #0f62fe; color: #fff; }
+.btn-primary:hover:not(:disabled) { background: #0353e9; }
+.btn-danger { background: #da1e28; color: #fff; }
+.btn-danger:hover:not(:disabled) { background: #ba1b23; }
+.btn-sm { background: #e8e8e8; color: #333; padding: .3rem .8rem; font-size: .82rem; }
+.btn-sm:hover { background: #d8d8d8; }
+#warn { color: #c65300; font-size: .82rem; margin-top: .4rem; display: none; }
+#progress-table { border-collapse: collapse; width: 100%; margin-bottom: .8rem; }
+#progress-table th { font-size: .78rem; color: #666; font-weight: 600; padding: .25rem .5rem; text-align: left; border-bottom: 1px solid #e2e2e2; }
+#progress-table td { font-size: .88rem; padding: .3rem .5rem; }
+.badge { font-size: .72rem; padding: .18rem .5rem; border-radius: 3px; font-weight: 500; }
+.badge-pending { background: #f0f0f0; color: #555; }
+.badge-running { background: #d0e4ff; color: #0043ce; }
+.badge-done    { background: #d9f2e3; color: #0a5c2a; }
+.badge-failed  { background: #ffd7d9; color: #750e13; }
+.bar { display: inline-block; height: 10px; width: 130px; background: #e8e8e8; border-radius: 5px; vertical-align: middle; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 5px; background: #0f62fe; transition: width .4s; }
+.bar-done { height: 100%; border-radius: 5px; background: #24a148; width: 100%; }
+@keyframes stripe {
+  0%   { background-position: 0 0; }
+  100% { background-position: 32px 0; }
+}
+.bar-running {
+  height: 100%; width: 100%; border-radius: 5px;
+  background: repeating-linear-gradient(45deg,#0f62fe 0,#0f62fe 8px,#4589ff 8px,#4589ff 16px);
+  background-size: 32px 32px;
+  animation: stripe .55s linear infinite;
+}
+.phase { font-size: .75rem; color: #666; font-style: italic; }
+#log { font-family: ui-monospace, monospace; font-size: .78rem; background: #1c1c1c; color: #ccc; padding: .7rem .9rem; border-radius: 6px; height: 190px; overflow-y: auto; white-space: pre-wrap; }
+#engine-out { font-family: ui-monospace, monospace; font-size: .82rem; background: #f5f5f5; padding: .6rem .8rem; border-radius: 5px; white-space: pre-wrap; margin-top: .6rem; display: none; }
+.hidden { display: none !important; }
+a.dl-link { display: inline-block; color: #0f62fe; font-weight: 500; text-decoration: none; margin-top: .6rem; font-size: .9rem; }
+a.dl-link:hover { text-decoration: underline; }
+#past-table { border-collapse: collapse; width: 100%; }
+#past-table th { font-size: .78rem; color: #666; font-weight: 600; padding: .25rem .5rem; text-align: left; border-bottom: 1px solid #e2e2e2; }
+#past-table td { font-size: .86rem; padding: .28rem .5rem; }
+</style>
+</head>
+<body>
+
+<h1>Bored Go Where SG — Scraper</h1>
+
+<div class="card">
+  <h2>Engine</h2>
+  <div class="row">
+    <button class="btn btn-sm" onclick="engineCmd('status')">Check status</button>
+    <button class="btn btn-sm" onclick="engineCmd('start')">Start</button>
+    <button class="btn btn-sm" onclick="engineCmd('stop')">Stop</button>
+  </div>
+  <pre id="engine-out"></pre>
+</div>
+
+<form id="form">
+
+  <div class="card">
+    <h2>Areas <span style="font-weight:400;color:#888;font-size:.85rem">(max 5 · warning above 3)</span></h2>
+    {% for group_name, areas in area_groups %}
+    <div class="group-label">{{ group_name }}</div>
+    <div class="checks">
+      {% for a in areas %}
+      <label><input type="checkbox" name="area" value="{{ a.slug }}" onchange="checkAreaCount()"> {{ a.label }}</label>
+      {% endfor %}
+    </div>
+    {% endfor %}
+    <div id="warn">⚠ More than 3 areas selected — this may trigger Google rate limits.</div>
+  </div>
+
+  <div class="card">
+    <h2>Keywords</h2>
+    {% for group_name, kws in kw_groups %}
+    <div class="group-label">{{ group_name }}</div>
+    <div class="checks">
+      {% for kw in kws %}
+      <label><input type="checkbox" name="keyword" value="{{ kw.slug }}"{% if kw.default %} checked{% endif %}> {{ kw.text }}</label>
+      {% endfor %}
+    </div>
+    {% endfor %}
+    <div class="group-label" style="margin-top:1rem">Custom (this run only)</div>
+    <textarea name="custom_keywords" rows="3" placeholder="One keyword per line"></textarea>
+  </div>
+
+  <div class="card">
+    <h2>Settings</h2>
+    <div class="row">
+      <label style="font-size:.9rem">Depth: <strong id="depth-val">2</strong>
+        <input type="range" name="depth" min="1" max="3" value="2"
+               oninput="document.getElementById('depth-val').textContent=this.value">
+      </label>
+      <label style="font-size:.9rem">Pause:
+        <input type="number" name="pause" min="5" value="15"> min between areas
+      </label>
+      <label style="font-size:.9rem"><input type="checkbox" name="dry_run"> Dry run (no Google)</label>
+    </div>
+  </div>
+
+  <div class="row" style="margin-bottom:1.1rem">
+    <button type="submit" class="btn btn-primary" id="run-btn">&#9654; Run</button>
+    <button type="button" class="btn btn-danger" id="cancel-btn" onclick="doCancel()" disabled>&#9632; Stop</button>
+  </div>
+
+</form>
+
+<div class="card hidden" id="progress-card">
+  <h2>Progress — <span id="run-label" style="font-weight:400"></span> <span id="elapsed" style="font-size:.8rem;color:#888;font-weight:400"></span></h2>
+  <table id="progress-table">
+    <thead><tr><th>Area</th><th>Status</th><th>Phase</th><th>Read</th><th>Kept</th><th style="width:140px"></th></tr></thead>
+    <tbody id="progress-body"></tbody>
+  </table>
+  <div style="font-size:.78rem;font-weight:600;color:#888;margin-bottom:.3rem;text-transform:uppercase;letter-spacing:.05em">Log</div>
+  <div id="log"></div>
+</div>
+
+<div class="card hidden" id="results-card">
+  <h2>Results</h2>
+  <div id="result-info" style="font-size:.9rem;color:#555"></div>
+</div>
+
+<div class="card" id="past-card">
+  <h2>Past runs</h2>
+  <div id="past-content" style="font-size:.88rem;color:#666">Loading…</div>
+</div>
+
+<script>
+let runId = null;
+let evtSource = null;
+let runStart = null;
+let elapsedTimer = null;
+const areaPhase = {};   // slug → latest phase string derived from log
+
+document.getElementById('form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const fd = new FormData(e.target);
+  const areas = fd.getAll('area');
+  const kws = fd.getAll('keyword');
+  const custom = (fd.get('custom_keywords') || '').split('\n').map(s => s.trim()).filter(Boolean);
+  if (!areas.length)                     { alert('Select at least one area.'); return; }
+  if (areas.length > 5)                  { alert('At most 5 areas per run.'); return; }
+  if (!kws.length && !custom.length)     { alert('Select at least one keyword.'); return; }
+
+  const body = {
+    area_slugs: areas, keyword_slugs: kws, custom_keywords: custom,
+    depth: +fd.get('depth'), pause_minutes: +fd.get('pause'),
+    dry_run: fd.has('dry_run'),
+  };
+  const r = await fetch('/api/run', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) { alert('Could not start run: ' + (await r.text())); return; }
+  const { run_id } = await r.json();
+  startMonitor(run_id);
+});
+
+function setActive(active) {
+  document.getElementById('run-btn').disabled = active;
+  document.getElementById('cancel-btn').disabled = !active;
+  document.querySelectorAll('#form input, #form textarea, #form select')
+          .forEach(el => el.disabled = active);
+}
+
+function startMonitor(id) {
+  runId = id;
+  runStart = Date.now();
+  Object.keys(areaPhase).forEach(k => delete areaPhase[k]);
+  setActive(true);
+  document.getElementById('progress-card').classList.remove('hidden');
+  document.getElementById('results-card').classList.add('hidden');
+  document.getElementById('log').textContent = '';
+  document.getElementById('progress-body').innerHTML = '';
+  document.getElementById('run-label').textContent = id;
+
+  // elapsed timer
+  if (elapsedTimer) clearInterval(elapsedTimer);
+  elapsedTimer = setInterval(() => {
+    if (!runStart) return;
+    const s = Math.floor((Date.now() - runStart) / 1000);
+    const m = Math.floor(s / 60), sec = s % 60;
+    document.getElementById('elapsed').textContent =
+      '— ' + (m ? m + 'm ' : '') + sec + 's elapsed';
+  }, 1000);
+
+  if (evtSource) evtSource.close();
+  evtSource = new EventSource('/api/stream/' + id);
+  evtSource.onmessage = e => handle(JSON.parse(e.data));
+  evtSource.onerror = () => { evtSource.close(); setActive(false); };
+}
+
+function handle(msg) {
+  if (msg.type === 'log') {
+    const el = document.getElementById('log');
+    el.textContent += msg.line + '\n';
+    el.scrollTop = el.scrollHeight;
+    parsePhase(msg.line);
+  } else if (msg.type === 'state') {
+    renderState(msg.state);
+  } else if (msg.type === 'done') {
+    evtSource.close();
+    if (elapsedTimer) { clearInterval(elapsedTimer); elapsedTimer = null; }
+    setActive(false);
+    loadPast();
+  }
+}
+
+// Extract the current phase for an area from a log line like:
+// "13:31:51 [holland-village] running scrape (depth=2): ..."
+function parsePhase(line) {
+  const m = line.match(/\[([^\]]+)\]\s+(.+)/);
+  if (!m) return;
+  const slug = m[1], rest = m[2].toLowerCase();
+  if (rest.startsWith('geocod'))          areaPhase[slug] = 'geocoding…';
+  else if (rest.startsWith('running sc')) areaPhase[slug] = 'scraping…';
+  else if (rest.startsWith('raw rows'))   areaPhase[slug] = 'cleaning…';
+  else if (rest.startsWith('clean:'))     areaPhase[slug] = 'done';
+  else if (rest.startsWith('pausing'))    areaPhase[slug] = 'pausing';
+}
+
+function renderState(s) {
+  document.getElementById('run-label').textContent = s.run_id + ' — ' + (s.status || '');
+  const tbody = document.getElementById('progress-body');
+  if (s.area_states && s.area_states.length) {
+    tbody.innerHTML = s.area_states.map(a => {
+      let barInner;
+      if (a.status === 'done')         barInner = '<div class="bar-done"></div>';
+      else if (a.status === 'running') barInner = '<div class="bar-running"></div>';
+      else                             barInner = '<div class="bar-fill" style="width:0%"></div>';
+
+      const phase = a.status === 'done'
+        ? (a.rows_kept + ' kept')
+        : (areaPhase[a.slug] || (a.status === 'running' ? 'starting…' : '—'));
+
+      return '<tr>' +
+        '<td>' + a.slug + '</td>' +
+        '<td><span class="badge badge-' + a.status + '">' + a.status + '</span></td>' +
+        '<td class="phase">' + phase + '</td>' +
+        '<td>' + (a.rows_read || '—') + '</td>' +
+        '<td>' + (a.rows_kept || '—') + '</td>' +
+        '<td><div class="bar">' + barInner + '</div></td>' +
+        '</tr>';
+    }).join('');
+  }
+  const paths = s.output_paths || [];
+  if (paths.length) {
+    document.getElementById('results-card').classList.remove('hidden');
+    const ready = s.status === 'done' ? '' : ' — ready';
+    document.getElementById('result-info').innerHTML = paths.map(p => {
+      const fname = p.path.split('/').pop();
+      return `<div style="display:flex;align-items:center;gap:.7rem;margin-bottom:.4rem">
+        <span style="font-weight:500;min-width:150px">${p.label}</span>
+        <span style="color:#888;font-size:.82rem">${p.rows} rows${ready}</span>
+        <a class="dl-link" href="/api/download?filename=${encodeURIComponent(fname)}"
+           style="font-size:.85rem" download>⬇ Download</a>
+       </div>`;
+    }).join('');
+  }
+}
+
+async function doCancel() {
+  if (!runId) return;
+  await fetch('/api/cancel/' + runId, { method: 'POST' });
+}
+
+function checkAreaCount() {
+  const n = document.querySelectorAll('input[name=area]:checked').length;
+  document.getElementById('warn').style.display = n > 3 ? 'block' : 'none';
+}
+
+async function engineCmd(cmd) {
+  const out = document.getElementById('engine-out');
+  out.textContent = '…';
+  out.style.display = 'block';
+  const r = await fetch('/api/engine/' + cmd);
+  out.textContent = (await r.json()).output;
+}
+
+async function loadPast() {
+  const r = await fetch('/api/output');
+  const { files } = await r.json();
+  const el = document.getElementById('past-content');
+  if (!files.length) { el.textContent = 'No past runs yet.'; return; }
+  el.innerHTML = '<table id="past-table"><thead><tr><th>File</th><th>Rows</th></tr></thead><tbody>' +
+    files.map(f => '<tr><td>' + f.name + '</td><td>' + f.rows + '</td></tr>').join('') +
+    '</tbody></table>';
+}
+
+loadPast();
+</script>
+</body>
+</html>

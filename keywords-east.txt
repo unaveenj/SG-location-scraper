@@ -1,0 +1,8 @@
+cafe
+restaurant
+hawker centre
+dessert shop
+bakery
+bar
+bookshop
+art gallery

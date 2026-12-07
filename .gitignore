@@ -1,0 +1,18 @@
+# Scraped data: Google Maps content, never commit
+raw/
+clean/
+output/
+master/
+state/
+*.csv
+!tests/fixtures/*.csv
+
+# Python / tooling
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Secrets and OS noise
+.env
+.DS_Store
